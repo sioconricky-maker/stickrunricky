@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e27">
+<title>GRIDRUNNER</title>
+<style>
+  :root{
+    --bg-deep:#0a0e27;
+    --bg-purple:#1a1145;
+    --magenta:#ff2d95;
+    --cyan:#00f0ff;
+    --orange:#ff9a3c;
+    --violet:#8b5cf6;
+    --fg:#f2f0fb;
+    --fg-dim:#9d97c9;
+  }
+
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg-deep);
+    overflow:hidden;
+    overscroll-behavior:none;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  }
+
+  #game{
+    position:fixed; inset:0;
+    display:block;
+    width:100%; height:100%;
+  }
+
+  #ui{
+    position:fixed; inset:0;
+    pointer-events:none;
+    padding-top:env(safe-area-inset-top);
+    padding-bottom:env(safe-area-inset-bottom);
+    padding-left:env(safe-area-inset-left);
+    padding-right:env(safe-area-inset-right);
+  }
+
+  .display-face{
+    font-family:'Arial Black','Helvetica Neue',Impact,sans-serif;
+    text-transform:uppercase;
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:18px 20px;
+    opacity:0; transition:opacity .3s ease;
+  }
+  #hud.visible{ opacity:1; }
+
+  .stat-block{ text-align:left; }
+  .stat-block.right{ text-align:right; }
+  .stat-label{
+    font-size:11px; letter-spacing:.18em; color:var(--fg-dim);
+    font-weight:600;
+  }
+  .stat-value{
+    font-size:clamp(22px,6vw,30px);
+    color:var(--fg);
+    letter-spacing:.06em;
+    text-shadow:0 0 12px rgba(0,240,255,.55), 0 0 2px rgba(255,255,255,.6);
+    font-variant-numeric:tabular-nums;
+  }
+  .stat-value.best{
+    color:var(--orange);
+    text-shadow:0 0 12px rgba(255,154,60,.55);
+    font-size:clamp(15px,4vw,18px);
+  }
+
+  /* ---------- Power-up toast ---------- */
+  .powerup-toast{
+    position:absolute;
+    top:calc(14px + env(safe-area-inset-top));
+    left:50%;
+    transform:translate(-50%,-14px);
+    padding:9px 20px;
+    border-radius:999px;
+    background:rgba(20,16,54,.72);
+    backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,.18);
+    color:var(--fg);
+    font-size:12px;
+    font-weight:700;
+    letter-spacing:.16em;
+    text-transform:uppercase;
+    white-space:nowrap;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+    z-index:5;
+  }
+  .powerup-toast.show{
+    opacity:1;
+    transform:translate(-50%,0);
+  }
+  .powerup-toast.shield{ box-shadow:0 0 20px rgba(0,240,255,.4); color:#7ff2ff; }
+  .powerup-toast.decoy{ box-shadow:0 0 20px rgba(255,210,140,.4); color:#ffd28c; }
+  .powerup-toast.laser{ box-shadow:0 0 20px rgba(255,225,120,.55); color:#fff2b8; }
+
+  /* ---------- Panels (start / gameover) ---------- */
+  .panel{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:22px;
+    padding:24px;
+    text-align:center;
+    pointer-events:auto;
+    opacity:1;
+    transition:opacity .35s ease, transform .35s ease;
+  }
+  .panel.hidden{
+    opacity:0;
+    transform:scale(.96);
+    pointer-events:none;
+  }
+
+  .logo{
+    font-size:clamp(46px,14vw,84px);
+    line-height:.95;
+    letter-spacing:.03em;
+    color:var(--fg);
+    background:linear-gradient(180deg,#ffffff 0%, var(--cyan) 55%, var(--magenta) 100%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 18px rgba(255,45,149,.45)) drop-shadow(0 0 30px rgba(0,240,255,.25));
+  }
+
+  .tagline{
+    color:var(--fg-dim);
+    font-size:clamp(12px,3.4vw,15px);
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    margin-top:-10px;
+  }
+
+  .credit{
+    color:var(--fg-dim);
+    font-size:clamp(10px,2.6vw,12px);
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    opacity:.7;
+    margin-top:-14px;
+  }
+
+  .best-preview{
+    font-size:13px;
+    color:var(--fg-dim);
+    letter-spacing:.1em;
+  }
+  .best-preview b{ color:var(--orange); }
+
+  .btn{
+    font-family:inherit;
+    font-weight:700;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    font-size:15px;
+    color:var(--bg-deep);
+    background:linear-gradient(135deg, var(--cyan), var(--magenta));
+    border:none;
+    border-radius:999px;
+    padding:16px 42px;
+    cursor:pointer;
+    box-shadow:0 0 0 2px rgba(255,255,255,.12) inset, 0 10px 30px -8px rgba(255,45,149,.55), 0 0 24px rgba(0,240,255,.35);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  .btn:active{
+    transform:scale(.94);
+    box-shadow:0 0 0 2px rgba(255,255,255,.12) inset, 0 4px 14px -6px rgba(255,45,149,.55);
+  }
+
+  .controls-hint{
+    display:flex; gap:22px;
+    margin-top:4px;
+    color:var(--fg-dim);
+    font-size:12px;
+    letter-spacing:.06em;
+  }
+  .controls-hint span{ display:flex; align-items:center; gap:6px; }
+  .key-glyph{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:22px; height:22px; border-radius:6px;
+    border:1px solid rgba(157,151,201,.5);
+    color:var(--fg);
+    font-size:12px;
+  }
+
+  .powerup-tip{
+    display:flex; align-items:center; gap:8px;
+    padding:8px 16px;
+    border-radius:999px;
+    background:rgba(255,205,90,.08);
+    border:1px solid rgba(255,205,90,.3);
+    color:#ffd28c;
+    font-size:11.5px;
+    letter-spacing:.03em;
+    max-width:280px;
+    text-align:left;
+  }
+  .powerup-tip .icon{ flex-shrink:0; font-size:14px; }
+
+  .new-best-badge{
+    font-size:12px;
+    letter-spacing:.2em;
+    color:var(--bg-deep);
+    background:var(--orange);
+    padding:5px 14px;
+    border-radius:999px;
+    font-weight:800;
+    box-shadow:0 0 18px rgba(255,154,60,.6);
+    animation:pulseBadge 1.1s ease-in-out infinite;
+  }
+  @keyframes pulseBadge{
+    0%,100%{ transform:scale(1); }
+    50%{ transform:scale(1.06); }
+  }
+
+  .final-score{
+    font-size:clamp(48px,16vw,88px);
+    color:var(--fg);
+    text-shadow:0 0 20px rgba(0,240,255,.5);
+    line-height:1;
+  }
+
+  /* ---------- Touch controls ---------- */
+  #controls{
+    position:absolute; left:0; right:0; bottom:0;
+    display:flex; justify-content:space-between; align-items:flex-end;
+    padding:0 22px calc(22px + env(safe-area-inset-bottom));
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .3s ease;
+  }
+  #controls.visible{ opacity:1; }
+
+  .ctrl-btn{
+    pointer-events:auto;
+    width:78px; height:78px;
+    border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.18);
+    background:rgba(20,16,54,.55);
+    backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center;
+    color:var(--fg);
+    flex-direction:column;
+    gap:2px;
+  }
+  .ctrl-btn svg{ width:26px; height:26px; }
+  .ctrl-btn .lbl{
+    font-size:9px; letter-spacing:.12em; color:var(--fg-dim);
+    text-transform:uppercase;
+  }
+  .ctrl-btn.jump{ border-color:rgba(0,240,255,.5); box-shadow:0 0 20px rgba(0,240,255,.18); }
+  .ctrl-btn.slide{ border-color:rgba(255,45,149,.5); box-shadow:0 0 20px rgba(255,45,149,.18); }
+  .ctrl-btn:active{ transform:scale(.9); background:rgba(40,30,80,.7); }
+
+  .home-btn{
+    pointer-events:auto;
+    width:46px; height:46px;
+    margin-bottom:16px;
+    border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.16);
+    background:rgba(20,16,54,.55);
+    backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center;
+    color:var(--fg-dim);
+  }
+  .home-btn svg{ width:18px; height:18px; }
+  .home-btn:active{ transform:scale(.88); background:rgba(40,30,80,.7); }
+
+  .music-btn{
+    position:absolute;
+    top:calc(12px + env(safe-area-inset-top));
+    left:50%;
+    transform:translateX(-50%);
+    width:36px; height:36px;
+    border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.16);
+    background:rgba(20,16,54,.55);
+    backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center;
+    color:var(--fg);
+    pointer-events:auto;
+    z-index:8;
+    transition:opacity .2s ease, color .2s ease;
+  }
+  .music-btn svg{ width:16px; height:16px; }
+  .music-btn.off{ color:var(--fg-dim); opacity:.55; }
+  .music-btn:active{ transform:translateX(-50%) scale(.88); }
+
+  @media (max-height:520px){
+    .panel{ gap:12px; }
+    .ctrl-btn{ width:64px; height:64px; }
+    .home-btn{ width:38px; height:38px; margin-bottom:12px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+  <button id="music-btn" class="music-btn" aria-label="Toggle music">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a9 9 0 0 1 0 12"/></svg>
+  </button>
+
+  <div id="hud">
+    <div class="stat-block">
+      <div class="stat-label">SCORE</div>
+      <div class="stat-value" id="score-value">00000</div>
+    </div>
+    <div class="stat-block right">
+      <div class="stat-label">BEST</div>
+      <div class="stat-value best" id="best-value">00000</div>
+    </div>
+  </div>
+
+  <div id="powerup-toast" class="powerup-toast"></div>
+
+  <div id="start-screen" class="panel">
+    <div class="logo display-face">GRID<br>RUNNER</div>
+    <div class="tagline">an endless signal run</div>
+    <div class="credit">by Ricky Siocon</div>
+    <div class="best-preview">BEST SCORE&nbsp; <b id="start-best">0</b></div>
+    <button class="btn" id="start-btn">Start Run</button>
+    <div class="powerup-tip">
+      <span class="icon">✦</span>
+      <span>Every 2nd shard grants a random power-up — shield, decoy, or laser.</span>
+    </div>
+    <div class="controls-hint">
+      <span><span class="key-glyph">↑</span> jump</span>
+      <span><span class="key-glyph">↓</span> slide</span>
+    </div>
+  </div>
+
+  <div id="gameover-screen" class="panel hidden">
+    <div class="tagline display-face" style="font-size:clamp(20px,6vw,28px); color:var(--fg);">Signal Lost</div>
+    <div class="final-score display-face" id="final-score">0</div>
+    <div id="new-best-badge" class="new-best-badge" style="display:none;">New Best</div>
+    <div class="best-preview">BEST SCORE&nbsp; <b id="over-best">0</b></div>
+    <button class="btn" id="restart-btn">Run Again</button>
+    <button class="credit" id="over-home-btn" style="background:none;border:none;cursor:pointer;padding:6px;">&larr; Home</button>
+  </div>
+
+  <div id="controls">
+    <button class="ctrl-btn slide" id="slide-btn" aria-label="Slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M12 16l-5-5M12 16l5-5"/></svg>
+      <span class="lbl">Slide</span>
+    </button>
+    <button class="home-btn" id="home-btn" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9"/></svg>
+    </button>
+    <button class="ctrl-btn jump" id="jump-btn" aria-label="Jump">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M12 8l-5 5M12 8l5 5"/></svg>
+      <span class="lbl">Jump</span>
+    </button>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. CONSTANTS
+     ========================================================= */
+  const BASE_H = 800;                 // design-reference canvas height for scaling
+  const GROUND_RATIO = 0.74;          // ground line as fraction of canvas height
+
+  // Stick-figure body proportions (base units, pre-scale)
+  const HEAD_R        = 6;
+  const TORSO_LEN      = 16;
+  const THIGH_LEN      = 13;
+  const SHIN_LEN       = 13;
+  const UPPER_ARM_LEN  = 10;
+  const FOREARM_LEN    = 10;
+  const LIMB_WIDTH     = 4;
+
+  const PLAYER_STAND_H = HEAD_R * 2 + TORSO_LEN + THIGH_LEN + SHIN_LEN; // ~54
+  const PLAYER_STAND_W = 20;
+  const PLAYER_CROUCH_H = 26;   // compact hitbox while crouched/sliding
+  const PLAYER_CROUCH_W = 28;   // slightly wider stance while crouched
+
+  const GRAVITY         = 4600;
+  const JUMP_VELOCITY   = -1150;
+
+  const BASE_SPEED  = 260;
+  const MAX_SPEED    = 560;
+  const SPEED_RAMP   = 3.0;           // px/s of speed gained per second of play (pre-scale)
+  const SHARD_SPEED_BOOST = 12;       // permanent px/s speed added per shard collected (pre-scale)
+
+  const DOUBLE_JUMP_WINDOW = 1.0;     // seconds allowed between jump 1 and jump 2
+  const DOUBLE_JUMP_STRENGTH = 0.92;  // second jump is slightly weaker than the first
+
+  const SPIKE_W = 44, SPIKE_H = 52;
+  const BAR_W = 69, BAR_H = 32;       // 3/4 of the original 92px width
+
+  // Flying obstacle: unlocks 10s into a run. Positioned high enough that a
+  // normal single jump passes safely under it, but a well-timed double jump
+  // (which reaches noticeably higher) can clip it — so double-jumping near
+  // one is a real risk, not a free extra-height move.
+  const FLYING_UNLOCK_TIME = 10;
+  const FLYING_W = 46, FLYING_H = 24;
+  const FLYING_BASE_HEIGHT = 210;     // height above ground of its bottom edge (pre-scale)
+  const FLYING_BOB_AMP = 10;
+  const FLYING_MIN_INTERVAL = 3.2, FLYING_MAX_INTERVAL = 5.2;
+
+  // Shooter enemy: unlocks 15s into a run, a standing figure that fires
+  // exactly 2 bullets, then vanishes shortly after the last shot
+  const SHOOTER_UNLOCK_TIME = 15;
+  const SHOOTER_W = 22, SHOOTER_H = 50;
+  const SHOOTER_MAX_BULLETS = 2;
+  const SHOOTER_FIRE_INTERVAL_MIN = 0.55, SHOOTER_FIRE_INTERVAL_MAX = 0.9;
+  const SHOOTER_MIN_INTERVAL = 6, SHOOTER_MAX_INTERVAL = 9;
+  const BULLET_W = 14, BULLET_H = 6;
+  const BULLET_SPEED = 620; // px/s, pre-scale, additive to world scroll
+
+  const SHARD_SIZE = 18;
+  const SHARD_MIN_INTERVAL = 2.2, SHARD_MAX_INTERVAL = 4.2;
+
+  const SCORE_PER_PX  = 0.045;
+  const SHARD_BONUS   = 25;
+
+  // Power-up shards: roughly every 3rd shard (randomized 2-4) also grants a
+  // random power-up on pickup.
+  const POWERUP_INTERVAL_MIN = 2, POWERUP_INTERVAL_MAX = 2;
+  const POWERUP_TYPES = ['shield', 'decoy', 'laser'];
+  const DECOY_DURATION = 5;      // seconds
+  const DECOY_KICK_RANGE = 42;   // px, pre-scale
+  const DECOY_KICK_COOLDOWN = 0.4;
+
+  const TRAIL_LENGTH = 9;
+  const HIGH_SCORE_KEY = 'gridrunner_high_score';
+
+  // Day/night cycle: eases from a sunrise-orange sky to deep night-purple and
+  // back, endlessly. HALF_PERIOD is how long one direction of that transition
+  // takes (morning -> night, or night -> morning).
+  const DAY_NIGHT_HALF_PERIOD = 10; // seconds
+
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* =========================================================
+     2. STATE
+     ========================================================= */
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  let dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  let cssW = 0, cssH = 0;
+  let scale = 1;
+  let groundY = 0;
+
+  // Scaled runtime values, recomputed on resize
+  const S = {};
+
+  const GAME = {
+    state: 'menu',            // 'menu' | 'playing' | 'gameover'
+    elapsed: 0,
+    speed: BASE_SPEED,
+    score: 0,
+    highScore: Number(localStorage.getItem(HIGH_SCORE_KEY) || 0),
+    shardSpeedBonus: 0,       // permanent px/s bonus, grows each shard collected
+    shardCount: 0,            // total shards collected this run
+    nextPowerupAt: 3,         // shardCount threshold for the next power-up shard
+    decoy: null,              // active decoy instance, or null
+    laserFlash: 0,            // seconds remaining on the laser visual flash
+    obstacles: [],
+    shards: [],
+    bullets: [],
+    particles: [],
+    spawnTimer: 1.2,
+    shardTimer: 2.5,
+    flyingTimer: 1.5,         // counts down once unlocked at FLYING_UNLOCK_TIME
+    shooterTimer: 2.5,        // counts down once unlocked at SHOOTER_UNLOCK_TIME
+    shake: { time: 0, mag: 0 },
+    bgScroll: { far: 0, near: 0 },
+    menuBob: 0
+  };
+
+  const player = {
+    x: 0,               // set on resize (fixed screen x)
+    bottom: 0,           // y of feet, canvas coords
+    vy: 0,
+    grounded: true,
+    sliding: false,      // true while crouched/sliding (held down + grounded)
+    jumpCount: 0,        // 0 = grounded, 1 = single jump used, 2 = double jump used
+    lastJumpTime: 0,     // GAME.elapsed timestamp of the most recent jump
+    runPhase: 0,         // running-gait animation phase
+    shielded: false,     // one-hit protective shield, breaks on any impact
+    shieldPulse: 0,
+    trail: []
+  };
+
+  let crouchHeld = false; // true while the player is holding the crouch input
+
+  /* =========================================================
+     3. UTILITY FUNCTIONS
+     ========================================================= */
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const randRange = (a, b) => a + Math.random() * (b - a);
+  const pad5 = n => String(Math.floor(n)).padStart(5, '0');
+
+  function aabbOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x &&
+           a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  /* =========================================================
+     4. CORE LOGIC
+     ========================================================= */
+  function resize() {
+    dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    cssW = window.innerWidth;
+    cssH = window.innerHeight;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    scale = cssH / BASE_H;
+    groundY = cssH * GROUND_RATIO;
+
+    S.headR = HEAD_R * scale;
+    S.torsoLen = TORSO_LEN * scale;
+    S.thighLen = THIGH_LEN * scale;
+    S.shinLen = SHIN_LEN * scale;
+    S.upperArmLen = UPPER_ARM_LEN * scale;
+    S.forearmLen = FOREARM_LEN * scale;
+    S.limbWidth = Math.max(2, LIMB_WIDTH * scale);
+    S.standH = PLAYER_STAND_H * scale;
+    S.standW = PLAYER_STAND_W * scale;
+    S.crouchH = PLAYER_CROUCH_H * scale;
+    S.crouchW = PLAYER_CROUCH_W * scale;
+
+    S.gravity = GRAVITY * scale;
+    S.jumpVelocity = JUMP_VELOCITY * scale;
+    S.baseSpeed = BASE_SPEED * scale;
+    S.maxSpeed = MAX_SPEED * scale;
+    S.speedRamp = SPEED_RAMP * scale;
+    S.shardSpeedBoost = SHARD_SPEED_BOOST * scale;
+    S.spikeW = SPIKE_W * scale; S.spikeH = SPIKE_H * scale;
+    S.barW = BAR_W * scale; S.barH = BAR_H * scale;
+    S.shardSize = SHARD_SIZE * scale;
+    S.decoyKickRange = DECOY_KICK_RANGE * scale;
+
+    S.flyingW = FLYING_W * scale; S.flyingH = FLYING_H * scale;
+    S.flyingBaseHeight = FLYING_BASE_HEIGHT * scale;
+    S.flyingBobAmp = FLYING_BOB_AMP * scale;
+    S.shooterW = SHOOTER_W * scale; S.shooterH = SHOOTER_H * scale;
+    S.bulletW = BULLET_W * scale; S.bulletH = BULLET_H * scale;
+    S.bulletSpeed = BULLET_SPEED * scale;
+
+    player.x = cssW * 0.24;
+    if (player.grounded) player.bottom = groundY;
+
+    if (GAME.state === 'menu') GAME.speed = S.baseSpeed;
+  }
+
+  function resetGame() {
+    GAME.state = 'playing';
+    GAME.elapsed = 0;
+    GAME.speed = S.baseSpeed;
+    GAME.score = 0;
+    GAME.shardSpeedBonus = 0;
+    GAME.shardCount = 0;
+    GAME.nextPowerupAt = Math.round(randRange(POWERUP_INTERVAL_MIN, POWERUP_INTERVAL_MAX));
+    GAME.decoy = null;
+    GAME.laserFlash = 0;
+    GAME.obstacles = [];
+    GAME.shards = [];
+    GAME.bullets = [];
+    GAME.particles = [];
+    GAME.spawnTimer = 1.1;
+    GAME.shardTimer = randRange(SHARD_MIN_INTERVAL, SHARD_MAX_INTERVAL);
+    GAME.flyingTimer = 1.5;
+    GAME.shooterTimer = 2.5;
+    GAME.shake = { time: 0, mag: 0 };
+
+    player.bottom = groundY;
+    player.vy = 0;
+    player.grounded = true;
+    player.sliding = false;
+    player.jumpCount = 0;
+    player.lastJumpTime = 0;
+    player.runPhase = 0;
+    player.shielded = false;
+    player.shieldPulse = 0;
+    player.trail = [];
+    crouchHeld = false;
+
+    hud.classList.add('visible');
+    controlsEl.classList.add('visible');
+    startScreen.classList.add('hidden');
+    gameoverScreen.classList.add('hidden');
+  }
+
+  function goHome() {
+    GAME.state = 'menu';
+    GAME.decoy = null;
+    GAME.laserFlash = 0;
+    GAME.obstacles = [];
+    GAME.shards = [];
+    GAME.bullets = [];
+    GAME.particles = [];
+    player.shielded = false;
+    crouchHeld = false;
+
+    hud.classList.remove('visible');
+    controlsEl.classList.remove('visible');
+    gameoverScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+    startBestEl.textContent = pad5(GAME.highScore);
+  }
+
+  function doJump() {
+    if (GAME.state !== 'playing') return;
+    if (crouchHeld) return;
+
+    if (player.grounded) {
+      player.vy = S.jumpVelocity;
+      player.grounded = false;
+      player.jumpCount = 1;
+      player.lastJumpTime = GAME.elapsed;
+      playJumpSound();
+      vibrate(8);
+    } else if (
+      player.jumpCount === 1 &&
+      (GAME.elapsed - player.lastJumpTime) <= DOUBLE_JUMP_WINDOW
+    ) {
+      player.vy = S.jumpVelocity * DOUBLE_JUMP_STRENGTH;
+      player.jumpCount = 2;
+      player.lastJumpTime = GAME.elapsed;
+      playJumpSound();
+      spawnParticles(player.x, player.bottom - S.standH * 0.35, '0,240,255', 10, 160);
+      vibrate([8, 40, 8]);
+    }
+  }
+
+  // Crouch is hold-based: engaged every frame while the input is held AND
+  // the player is grounded (see updatePlaying), so it also kicks in the
+  // instant the player lands if the button/key is already held down.
+  function startCrouch() { crouchHeld = true; }
+  function endCrouch() { crouchHeld = false; }
+
+  function getPlayerHitbox() {
+    if (player.sliding) {
+      return { x: player.x - S.crouchW / 2, y: player.bottom - S.crouchH, w: S.crouchW, h: S.crouchH };
+    }
+    return { x: player.x - S.standW / 2, y: player.bottom - S.standH, w: S.standW, h: S.standH };
+  }
+
+  function spawnObstacle() {
+    const type = Math.random() < 0.5 ? 'spike' : 'bar';
+    if (type === 'spike') {
+      GAME.obstacles.push({
+        type, x: cssW + 40, w: S.spikeW, h: S.spikeH,
+        y: groundY - S.spikeH
+      });
+    } else {
+      // height above ground the bar's bottom edge sits at: just above the
+      // crouch hitbox, but below the standing hitbox, so crouching clears it
+      // and standing does not.
+      const clearance = S.crouchH + 8 * scale;
+      const barBottomY = groundY - clearance;
+      GAME.obstacles.push({
+        type, x: cssW + 40, w: S.barW, h: S.barH,
+        y: barBottomY - S.barH
+      });
+    }
+  }
+
+  function spawnShard() {
+    const height = S.standH * randRange(1.15, 1.5);
+    GAME.shards.push({
+      x: cssW + 40, size: S.shardSize,
+      y: groundY - height,
+      collected: false,
+      bob: Math.random() * Math.PI * 2
+    });
+  }
+
+  function spawnFlyingObstacle() {
+    // flies high enough that a normal jog and even a single jump pass safely
+    // underneath — only a well-timed double jump reaches high enough to
+    // clip it. Bobs gently as it scrolls, and its wings flap continuously.
+    const baseClearance = S.flyingBaseHeight;
+    GAME.obstacles.push({
+      type: 'flying',
+      x: cssW + 40, w: S.flyingW, h: S.flyingH,
+      baseClearance,
+      bobAmp: S.flyingBobAmp,
+      bobPhase: Math.random() * Math.PI * 2,
+      flapPhase: Math.random() * Math.PI * 2,
+      y: groundY - baseClearance - S.flyingH
+    });
+  }
+
+  function spawnShooter() {
+    GAME.obstacles.push({
+      type: 'shooter',
+      x: cssW + 40, w: S.shooterW, h: S.shooterH,
+      y: groundY - S.shooterH,
+      bulletsLeft: SHOOTER_MAX_BULLETS,
+      fireTimer: randRange(SHOOTER_FIRE_INTERVAL_MIN, SHOOTER_FIRE_INTERVAL_MAX)
+    });
+  }
+
+  function fireBullet(shooter) {
+    // bullets fly at the same duck-clearance height as the bar/flying
+    // obstacles, so crouching avoids them.
+    const bottomHeight = S.crouchH + 8 * scale;
+    const bottomY = groundY - bottomHeight;
+    GAME.bullets.push({
+      x: shooter.x + shooter.w * 0.3,
+      y: bottomY - S.bulletH,
+      w: S.bulletW, h: S.bulletH
+    });
+    playShootSound();
+  }
+
+  function spawnParticles(x, y, color, count, spread) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = randRange(60, spread) * scale;
+      GAME.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 80 * scale,
+        life: randRange(0.4, 0.9),
+        maxLife: 0.9,
+        size: randRange(2, 4.5) * scale,
+        color
+      });
+    }
+  }
+
+  function triggerShake(mag, time) {
+    if (reducedMotion) return;
+    GAME.shake.mag = mag * scale;
+    GAME.shake.time = time;
+  }
+
+  function grantRandomPowerup() {
+    const kind = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+    if (kind === 'shield') activateShield();
+    else if (kind === 'decoy') activateDecoy();
+    else activateLaser();
+    showPowerupNotification(kind);
+  }
+
+  function activateShield() {
+    player.shielded = true;
+    player.shieldPulse = 0;
+  }
+
+  function breakShield(x, y) {
+    player.shielded = false;
+    spawnParticles(x, y, '0,240,255', 20, 260);
+    playShieldBreakSound();
+    triggerShake(6, 0.2);
+  }
+
+  function activateDecoy() {
+    GAME.decoy = {
+      timer: DECOY_DURATION,
+      dancePhase: 0,
+      kicking: 0,
+      kickCooldown: 0
+    };
+  }
+
+  function activateLaser() {
+    GAME.laserFlash = 0.4;
+    for (let i = GAME.obstacles.length - 1; i >= 0; i--) {
+      const o = GAME.obstacles[i];
+      spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '255,225,120', 14, 240);
+      GAME.obstacles.splice(i, 1);
+    }
+    for (let i = GAME.bullets.length - 1; i >= 0; i--) {
+      const b = GAME.bullets[i];
+      spawnParticles(b.x + b.w / 2, b.y + b.h / 2, '255,225,120', 6, 180);
+      GAME.bullets.splice(i, 1);
+    }
+    playLaserSound();
+    triggerShake(10, 0.25);
+  }
+
+  function gameOver() {
+    GAME.state = 'gameover';
+    spawnParticles(player.x, player.bottom - S.standH * 0.55, '255,45,149', 26, 320);
+    triggerShake(14, 0.35);
+    playCrashSound();
+    vibrate([30, 40, 30]);
+
+    const finalScore = Math.floor(GAME.score);
+    const isNewBest = finalScore > GAME.highScore;
+    if (isNewBest) {
+      GAME.highScore = finalScore;
+      localStorage.setItem(HIGH_SCORE_KEY, String(finalScore));
+    }
+
+    finalScoreEl.textContent = pad5(finalScore);
+    overBestEl.textContent = pad5(GAME.highScore);
+    newBestBadge.style.display = isNewBest ? 'inline-block' : 'none';
+
+    hud.classList.remove('visible');
+    controlsEl.classList.remove('visible');
+    gameoverScreen.classList.remove('hidden');
+  }
+
+  function updatePlaying(dt) {
+    GAME.elapsed += dt;
+    GAME.speed = Math.min(S.maxSpeed, S.baseSpeed + GAME.elapsed * S.speedRamp + GAME.shardSpeedBonus);
+    GAME.score += GAME.speed * dt * SCORE_PER_PX;
+
+    // --- player physics ---
+    if (!player.grounded) {
+      player.vy += S.gravity * dt;
+      player.bottom += player.vy * dt;
+      if (player.bottom >= groundY) {
+        player.bottom = groundY;
+        player.vy = 0;
+        player.grounded = true;
+        player.jumpCount = 0;
+      }
+    }
+    // crouch is re-evaluated every frame: held input + grounded = crouching.
+    // This means landing while already holding the button engages it instantly.
+    player.sliding = crouchHeld && player.grounded;
+
+    // running-gait animation phase, advances faster at higher speed
+    if (player.grounded && !player.sliding) {
+      player.runPhase += GAME.speed * dt * 0.018;
+    }
+
+    // trail (skipped while sliding to keep the crouch pose readable)
+    if (!reducedMotion) {
+      player.trail.push({ x: player.x, y: player.bottom - S.standH * 0.6, sliding: player.sliding });
+      if (player.trail.length > TRAIL_LENGTH) player.trail.shift();
+    }
+
+    // --- spawn ---
+    GAME.spawnTimer -= dt;
+    if (GAME.spawnTimer <= 0) {
+      spawnObstacle();
+      const t = clamp((GAME.speed - S.baseSpeed) / (S.maxSpeed - S.baseSpeed), 0, 1);
+      GAME.spawnTimer = randRange(lerp(1.15, 0.62, t), lerp(1.9, 1.05, t));
+    }
+    GAME.shardTimer -= dt;
+    if (GAME.shardTimer <= 0) {
+      spawnShard();
+      GAME.shardTimer = randRange(SHARD_MIN_INTERVAL, SHARD_MAX_INTERVAL);
+    }
+    if (GAME.elapsed >= FLYING_UNLOCK_TIME) {
+      GAME.flyingTimer -= dt;
+      if (GAME.flyingTimer <= 0) {
+        spawnFlyingObstacle();
+        GAME.flyingTimer = randRange(FLYING_MIN_INTERVAL, FLYING_MAX_INTERVAL);
+      }
+    }
+    if (GAME.elapsed >= SHOOTER_UNLOCK_TIME) {
+      GAME.shooterTimer -= dt;
+      if (GAME.shooterTimer <= 0) {
+        spawnShooter();
+        GAME.shooterTimer = randRange(SHOOTER_MIN_INTERVAL, SHOOTER_MAX_INTERVAL);
+      }
+    }
+
+    // --- obstacles ---
+    const pHitbox = getPlayerHitbox();
+    for (let i = GAME.obstacles.length - 1; i >= 0; i--) {
+      const o = GAME.obstacles[i];
+      o.x -= GAME.speed * dt;
+      if (o.x + o.w < -40) { GAME.obstacles.splice(i, 1); continue; }
+
+      if (o.type === 'flying') {
+        o.bobPhase += dt * 3;
+        o.flapPhase += dt * 12;
+        const clearance = o.baseClearance + Math.sin(o.bobPhase) * o.bobAmp;
+        o.y = groundY - clearance - o.h;
+      } else if (o.type === 'shooter') {
+        if (o.bulletsLeft > 0 && o.x < cssW - 20) {
+          o.fireTimer -= dt;
+          if (o.fireTimer <= 0) {
+            fireBullet(o);
+            o.bulletsLeft--;
+            if (o.bulletsLeft <= 0) {
+              o.vanishTimer = 0.4; // brief beat after the last shot, then it vanishes
+            } else {
+              o.fireTimer = randRange(SHOOTER_FIRE_INTERVAL_MIN, SHOOTER_FIRE_INTERVAL_MAX);
+            }
+          }
+        } else if (o.vanishTimer !== undefined) {
+          o.vanishTimer -= dt;
+          if (o.vanishTimer <= 0) {
+            spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '255,70,60', 16, 220);
+            GAME.obstacles.splice(i, 1);
+            continue;
+          }
+        }
+      }
+
+      const oBox = { x: o.x, y: o.y, w: o.w, h: o.h };
+      if (aabbOverlap(pHitbox, oBox)) {
+        if (player.shielded) {
+          breakShield(o.x + o.w / 2, o.y + o.h / 2);
+          GAME.obstacles.splice(i, 1);
+          continue;
+        }
+        gameOver(); return;
+      }
+    }
+
+    // --- bullets ---
+    for (let i = GAME.bullets.length - 1; i >= 0; i--) {
+      const b = GAME.bullets[i];
+      b.x -= (GAME.speed + S.bulletSpeed) * dt;
+      if (b.x < -40) { GAME.bullets.splice(i, 1); continue; }
+      const bBox = { x: b.x, y: b.y, w: b.w, h: b.h };
+      if (aabbOverlap(pHitbox, bBox)) {
+        if (player.shielded) {
+          breakShield(b.x + b.w / 2, b.y + b.h / 2);
+          GAME.bullets.splice(i, 1);
+          continue;
+        }
+        gameOver(); return;
+      }
+    }
+
+    // --- decoy ---
+    if (GAME.decoy) {
+      const d = GAME.decoy;
+      d.timer -= dt;
+      d.dancePhase += dt * 6;
+      if (d.kickCooldown > 0) d.kickCooldown -= dt;
+      if (d.kicking > 0) d.kicking -= dt;
+      if (d.timer <= 0) {
+        GAME.decoy = null;
+      } else {
+        d.x = player.x + S.standW * 3.4;
+        if (d.kickCooldown <= 0) {
+          for (let i = GAME.obstacles.length - 1; i >= 0; i--) {
+            const o = GAME.obstacles[i];
+            if (o.type !== 'shooter') continue;
+            if (Math.abs((o.x + o.w / 2) - d.x) < S.decoyKickRange) {
+              spawnParticles(o.x + o.w / 2, o.y + o.h / 2, '255,70,60', 22, 280);
+              GAME.obstacles.splice(i, 1);
+              d.kicking = 0.3;
+              d.kickCooldown = DECOY_KICK_COOLDOWN;
+              playKickSound();
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // --- shards ---
+    for (let i = GAME.shards.length - 1; i >= 0; i--) {
+      const s = GAME.shards[i];
+      s.x -= GAME.speed * dt;
+      s.bob += dt * 4;
+      if (s.x < -40) { GAME.shards.splice(i, 1); continue; }
+      const sBox = { x: s.x - s.size / 2, y: s.y - s.size / 2, w: s.size, h: s.size };
+      if (aabbOverlap(pHitbox, sBox)) {
+        GAME.shards.splice(i, 1);
+        GAME.score += SHARD_BONUS;
+        GAME.shardSpeedBonus += S.shardSpeedBoost;
+        GAME.shardCount++;
+        spawnParticles(s.x, s.y, '0,240,255', 10, 180);
+        playCollectSound();
+
+        if (GAME.shardCount >= GAME.nextPowerupAt) {
+          grantRandomPowerup();
+          GAME.nextPowerupAt = GAME.shardCount + Math.round(randRange(POWERUP_INTERVAL_MIN, POWERUP_INTERVAL_MAX));
+        }
+      }
+    }
+
+    // --- particles ---
+    updateParticles(dt);
+
+    if (GAME.shake.time > 0) GAME.shake.time -= dt;
+    if (GAME.laserFlash > 0) GAME.laserFlash -= dt;
+    if (player.shielded) player.shieldPulse += dt;
+
+    scoreValueEl.textContent = pad5(GAME.score);
+    bestValueEl.textContent = pad5(GAME.highScore);
+  }
+
+  function updateParticles(dt) {
+    for (let i = GAME.particles.length - 1; i >= 0; i--) {
+      const p = GAME.particles[i];
+      p.vy += 260 * scale * dt;
+      p.vx *= 0.98;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) GAME.particles.splice(i, 1);
+    }
+  }
+
+  function updateMenu(dt) {
+    GAME.menuBob += dt;
+    updateParticles(dt);
+  }
+
+  /* =========================================================
+     5. RENDERING
+     ========================================================= */
+  function render(dt) {
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    let shakeX = 0, shakeY = 0;
+    if (GAME.shake.time > 0) {
+      shakeX = (Math.random() - 0.5) * GAME.shake.mag * (GAME.shake.time / 0.35);
+      shakeY = (Math.random() - 0.5) * GAME.shake.mag * (GAME.shake.time / 0.35);
+    }
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    drawSky(dt);
+    drawSun();
+    drawMountains(dt);
+    drawGrid(dt);
+    drawShards();
+    drawObstacles();
+    drawBullets();
+    drawParticles();
+    drawDecoy();
+    drawPlayer();
+    drawLaserFlash();
+
+    ctx.restore();
+  }
+
+  // --- day/night background cycle helpers ---
+  const DAY_NIGHT = {
+    morningTop: hexToRgb('#4a3562'),
+    morningMid: hexToRgb('#ff7a3c'),
+    nightTop:   hexToRgb('#0a0e27'),
+    nightMid:   hexToRgb('#1a1145')
+  };
+  const dayNightRef = { time: 0 };
+
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return { r: (v >> 16) & 255, g: (v >> 8) & 255, b: v & 255 };
+  }
+  function lerpRgb(a, b, t) {
+    return {
+      r: Math.round(lerp(a.r, b.r, t)),
+      g: Math.round(lerp(a.g, b.g, t)),
+      b: Math.round(lerp(a.b, b.b, t))
+    };
+  }
+  function rgbCss(c) { return `rgb(${c.r},${c.g},${c.b})`; }
+  function rgbDarken(c, factor) {
+    return { r: Math.round(c.r * factor), g: Math.round(c.g * factor), b: Math.round(c.b * factor) };
+  }
+
+  // Endless sine-wave oscillation between morning (t=0) and night (t=1),
+  // easing smoothly at both ends. One full morning->night->morning cycle
+  // takes 2 * DAY_NIGHT_HALF_PERIOD seconds.
+  function currentDayNightT(dt) {
+    dayNightRef.time += dt;
+    const w = Math.PI / DAY_NIGHT_HALF_PERIOD;
+    return (Math.sin(dayNightRef.time * w - Math.PI / 2) + 1) / 2;
+  }
+
+  function drawSky(dt) {
+    const t = currentDayNightT(dt);
+    const topRgb = lerpRgb(DAY_NIGHT.morningTop, DAY_NIGHT.nightTop, t);
+    const midRgb = lerpRgb(DAY_NIGHT.morningMid, DAY_NIGHT.nightMid, t);
+    const horizonRgb = rgbDarken(midRgb, lerp(0.85, 0.55, t));
+
+    const g = ctx.createLinearGradient(0, 0, 0, groundY);
+    g.addColorStop(0, rgbCss(topRgb));
+    g.addColorStop(0.55, rgbCss(midRgb));
+    g.addColorStop(1, rgbCss(horizonRgb));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, cssW, groundY);
+
+    // ground fill
+    const g2 = ctx.createLinearGradient(0, groundY, 0, cssH);
+    g2.addColorStop(0, rgbCss(rgbDarken(midRgb, lerp(0.4, 0.18, t))));
+    g2.addColorStop(1, '#05040f');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, groundY, cssW, cssH - groundY);
+  }
+
+  function drawSun() {
+    const cx = cssW * 0.5, cy = groundY * 0.42, r = groundY * 0.34;
+    const g = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,210,140,0.95)');
+    g.addColorStop(0.4, 'rgba(255,120,150,0.85)');
+    g.addColorStop(1, 'rgba(139,92,246,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#05040f';
+    const stripes = 6;
+    for (let i = 0; i < stripes; i++) {
+      const yy = cy - r * 0.5 + (i / stripes) * r * 1.3;
+      const h = (r * 1.3 / stripes) * 0.42;
+      ctx.fillRect(cx - r, yy, r * 2, h);
+    }
+    ctx.restore();
+  }
+
+  function drawMountains(dt) {
+    const speedFactor = GAME.state === 'playing' ? GAME.speed : S.baseSpeed * 0.4;
+    GAME.bgScroll.far = (GAME.bgScroll.far + speedFactor * 0.06 * dt) % cssW;
+    GAME.bgScroll.near = (GAME.bgScroll.near + speedFactor * 0.16 * dt) % cssW;
+
+    drawMountainLayer(GAME.bgScroll.far, groundY, cssH * 0.14, 'rgba(139,92,246,0.28)', 5);
+    drawMountainLayer(GAME.bgScroll.near, groundY, cssH * 0.09, 'rgba(255,45,149,0.22)', 7);
+  }
+
+  function drawMountainLayer(offset, baseY, amp, color, peaks) {
+    ctx.fillStyle = color;
+    for (let copy = 0; copy < 2; copy++) {
+      ctx.beginPath();
+      const startX = -offset + copy * cssW;
+      ctx.moveTo(startX, baseY);
+      const step = cssW / peaks;
+      for (let i = 0; i <= peaks; i++) {
+        const px = startX + i * step;
+        const py = baseY - amp * (0.4 + 0.6 * Math.abs(Math.sin(i * 1.7 + copy)));
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(startX + cssW, baseY);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawGrid(dt) {
+    const speedFactor = GAME.state === 'playing' ? GAME.speed : S.baseSpeed * 0.5;
+    gridScrollRef.t = (gridScrollRef.t + speedFactor * dt * 0.0016) % 1;
+
+    ctx.strokeStyle = 'rgba(0,240,255,0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(cssW, groundY);
+    ctx.stroke();
+
+    // horizontal depth lines (perspective, scrolling toward viewer)
+    const rows = 10;
+    for (let i = 0; i < rows; i++) {
+      const t = (i + gridScrollRef.t) / rows;
+      const y = groundY + Math.pow(t, 2.1) * (cssH - groundY);
+      const alpha = 0.05 + t * 0.35;
+      ctx.strokeStyle = `rgba(0,240,255,${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(cssW, y);
+      ctx.stroke();
+    }
+
+    // radial vertical lines from vanishing point
+    const vpX = cssW * 0.5;
+    const lines = 9;
+    ctx.strokeStyle = 'rgba(255,45,149,0.22)';
+    for (let i = 0; i <= lines; i++) {
+      const fx = (i / lines) * cssW;
+      ctx.beginPath();
+      ctx.moveTo(vpX, groundY);
+      ctx.lineTo(fx, cssH);
+      ctx.stroke();
+    }
+  }
+
+  function drawObstacles() {
+    for (const o of GAME.obstacles) {
+      if (o.type === 'spike') {
+        ctx.fillStyle = 'rgba(255,45,149,0.92)';
+        ctx.shadowColor = 'rgba(255,45,149,0.7)';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(o.x, o.y + o.h);
+        ctx.lineTo(o.x + o.w / 2, o.y);
+        ctx.lineTo(o.x + o.w, o.y + o.h);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else if (o.type === 'bar') {
+        ctx.fillStyle = 'rgba(0,240,255,0.85)';
+        ctx.shadowColor = 'rgba(0,240,255,0.7)';
+        ctx.shadowBlur = 14;
+        const r = o.h * 0.3;
+        roundRect(o.x, o.y, o.w, o.h, r);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else if (o.type === 'flying') {
+        drawFlyingObstacle(o);
+      } else if (o.type === 'shooter') {
+        drawShooterEnemy(o);
+      }
+    }
+  }
+
+  function drawFlyingObstacle(o) {
+    const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+    const flap = Math.sin(o.flapPhase); // -1 (down-stroke) .. 1 (up-stroke)
+    const wingLift = o.h * (0.3 + flap * 0.35);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = 'rgba(255,140,60,0.9)';
+    ctx.shadowColor = 'rgba(255,140,60,0.85)';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, o.w * 0.42, o.h * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,205,150,0.9)';
+    ctx.lineWidth = Math.max(2, o.h * 0.14);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-o.w * 0.12, 0); ctx.lineTo(-o.w * 0.58, -wingLift);
+    ctx.moveTo(o.w * 0.12, 0); ctx.lineTo(o.w * 0.58, -wingLift);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(0, 0, o.h * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawShooterEnemy(o) {
+    const footY = o.y + o.h;
+    const cx = o.x + o.w / 2;
+    const RED = 'rgba(255,70,60,0.95)';
+    const DARK_RED = 'rgba(200,35,35,0.95)';
+
+    ctx.save();
+    if (o.vanishTimer !== undefined) {
+      ctx.globalAlpha = clamp(o.vanishTimer / 0.4, 0, 1);
+    }
+
+    ctx.strokeStyle = RED;
+    ctx.lineWidth = Math.max(2, o.w * 0.16);
+    ctx.lineCap = 'round';
+    ctx.shadowColor = RED;
+    ctx.shadowBlur = 10;
+
+    ctx.beginPath();
+    ctx.moveTo(cx - o.w * 0.16, footY); ctx.lineTo(cx - o.w * 0.16, footY - o.h * 0.4);
+    ctx.moveTo(cx + o.w * 0.16, footY); ctx.lineTo(cx + o.w * 0.16, footY - o.h * 0.4);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, footY - o.h * 0.38); ctx.lineTo(cx, footY - o.h * 0.78);
+    ctx.stroke();
+
+    // gun arm aimed toward the player (screen-left)
+    ctx.beginPath();
+    ctx.moveTo(cx, footY - o.h * 0.68); ctx.lineTo(cx - o.w * 0.95, footY - o.h * 0.6);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    const headR = o.w * 0.34;
+    ctx.fillStyle = DARK_RED;
+    ctx.shadowColor = RED;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(cx, footY - o.h * 0.78 - headR, headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  function drawBullets() {
+    for (const b of GAME.bullets) {
+      ctx.fillStyle = 'rgba(255,90,60,0.95)';
+      ctx.shadowColor = 'rgba(255,90,60,0.9)';
+      ctx.shadowBlur = 10;
+      roundRect(b.x, b.y, b.w, b.h, b.h * 0.5);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawShards() {
+    for (const s of GAME.shards) {
+      const bobY = s.y + Math.sin(s.bob) * 4 * scale;
+      ctx.save();
+      ctx.translate(s.x, bobY);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = 'rgba(255,210,140,0.95)';
+      ctx.shadowColor = 'rgba(255,210,140,0.8)';
+      ctx.shadowBlur = 16;
+      ctx.fillRect(-s.size / 2, -s.size / 2, s.size, s.size);
+      ctx.restore();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawParticles() {
+    for (const p of GAME.particles) {
+      const alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = `rgba(${p.color},${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Draws a two-segment limb (e.g. thigh+shin or upper-arm+forearm) from an
+  // origin point, with a glowing joint dot at the bend.
+  function drawLimb(originX, originY, angle1, len1, bend, len2, color, jointColor) {
+    const midX = originX + Math.sin(angle1) * len1;
+    const midY = originY + Math.cos(angle1) * len1;
+    const angle2 = angle1 + bend;
+    const endX = midX + Math.sin(angle2) * len2;
+    const endY = midY + Math.cos(angle2) * len2;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = S.limbWidth;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9;
+    ctx.beginPath();
+    ctx.moveTo(originX, originY);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = jointColor;
+    ctx.shadowColor = jointColor;
+    ctx.shadowBlur = 7;
+    ctx.beginPath();
+    ctx.arc(midX, midY, S.limbWidth * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    return { x: endX, y: endY };
+  }
+
+  function drawPlayer() {
+    const bob = GAME.state === 'menu' ? Math.sin(GAME.menuBob * 1.6) * 3 * scale : 0;
+    const footY = player.bottom + bob;
+    const cx = player.x;
+
+    const pose = GAME.state !== 'playing' ? 'idle'
+      : !player.grounded ? 'jump'
+      : player.sliding ? 'crouch'
+      : 'run';
+
+    // --- speed trail (motion streaks trailing behind, replaces old ball trail) ---
+    if (!reducedMotion && pose === 'run') {
+      const t = clamp((GAME.speed - S.baseSpeed) / (S.maxSpeed - S.baseSpeed), 0, 1);
+      const streaks = 3;
+      for (let i = 0; i < streaks; i++) {
+        const h = footY - S.standH * (0.25 + i * 0.28);
+        const len = (10 + t * 26) * scale * (1 - i * 0.2);
+        const alpha = 0.22 - i * 0.05;
+        ctx.strokeStyle = `rgba(0,240,255,${alpha.toFixed(3)})`;
+        ctx.lineWidth = S.limbWidth * 0.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - S.standW * 0.5, h);
+        ctx.lineTo(cx - S.standW * 0.5 - len, h);
+        ctx.stroke();
+      }
+    }
+
+    const CYAN = 'rgba(0,240,255,0.95)';
+    const MAGENTA = 'rgba(255,45,149,0.95)';
+
+    let hipX = cx, hipY, neckLean = 0, armLift = 0;
+    let thighA = [0, 0], shinB = [0, 0], armA = [0, 0], armB = [0, 0];
+
+    if (pose === 'run') {
+      hipY = footY - (S.thighLen + S.shinLen);
+      const phase = player.runPhase;
+      const swingAmp = 0.9, kneeAmp = 1.15, armAmp = 0.65;
+      thighA = [Math.sin(phase) * swingAmp, Math.sin(phase + Math.PI) * swingAmp];
+      // knee bends while each leg is swinging forward (thigh angle crossing
+      // zero heading positive), not during push-off — this is what reads as
+      // a forward running stride instead of a backward shuffle.
+      shinB = [
+        Math.max(0, Math.cos(phase)) * kneeAmp,
+        Math.max(0, Math.cos(phase + Math.PI)) * kneeAmp
+      ];
+      armA = [Math.sin(phase + Math.PI) * armAmp, Math.sin(phase) * armAmp];
+      armB = [0.55, 0.55];
+      neckLean = 0.06 + 0.16 * clamp((GAME.speed - S.baseSpeed) / (S.maxSpeed - S.baseSpeed), 0, 1);
+    } else if (pose === 'crouch') {
+      hipY = footY - S.thighLen * 0.55;
+      thighA = [1.0, -0.35];
+      shinB = [-0.9, 1.3];
+      armA = [0.7, 0.5];
+      armB = [0.9, 0.9];
+      neckLean = 0.95;
+    } else if (pose === 'jump') {
+      hipY = footY - (S.thighLen + S.shinLen) * 0.85;
+      const asc = player.vy < 0;
+      thighA = [asc ? 0.55 : 0.75, asc ? 0.5 : 0.7];
+      shinB = [asc ? -1.3 : -1.5, asc ? -1.3 : -1.5];
+      armA = [asc ? -0.9 : -0.5, asc ? -0.7 : -0.3];
+      armB = [0.4, 0.4];
+      neckLean = asc ? -0.1 : 0.15;
+    } else { // idle
+      hipY = footY - (S.thighLen + S.shinLen);
+      const sway = Math.sin(GAME.menuBob * 1.6) * 0.08;
+      thighA = [sway, -sway];
+      shinB = [0, 0];
+      armA = [sway * 1.4, -sway * 1.4];
+      armB = [0.3, 0.3];
+      neckLean = 0;
+    }
+
+    // legs (drawn first, behind torso)
+    drawLimb(hipX, hipY, thighA[0], S.thighLen, shinB[0], S.shinLen, CYAN, MAGENTA);
+    drawLimb(hipX, hipY, thighA[1], S.thighLen, shinB[1], S.shinLen, CYAN, MAGENTA);
+
+    // torso
+    const neckX = hipX + Math.sin(neckLean) * S.torsoLen;
+    const neckY = hipY - Math.cos(neckLean) * S.torsoLen;
+    ctx.strokeStyle = CYAN;
+    ctx.lineWidth = S.limbWidth;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = CYAN;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(hipX, hipY);
+    ctx.lineTo(neckX, neckY);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // arms (shoulder anchored a little below the neck)
+    const shoulderX = neckX, shoulderY = neckY + S.torsoLen * 0.12;
+    drawLimb(shoulderX, shoulderY, armA[0], S.upperArmLen, armB[0], S.forearmLen, MAGENTA, CYAN);
+    drawLimb(shoulderX, shoulderY, armA[1], S.upperArmLen, armB[1], S.forearmLen, MAGENTA, CYAN);
+
+    // head
+    const headX = neckX + Math.sin(neckLean) * S.headR * 0.8;
+    const headY = neckY - S.headR - Math.cos(neckLean) * S.headR * 0.3;
+    const g = ctx.createRadialGradient(headX - S.headR * 0.3, headY - S.headR * 0.3, S.headR * 0.1, headX, headY, S.headR);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.55, '#00f0ff');
+    g.addColorStop(1, '#ff2d95');
+    ctx.fillStyle = g;
+    ctx.shadowColor = 'rgba(0,240,255,0.85)';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(headX, headY, S.headR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // shield ring
+    if (player.shielded) {
+      const ringCx = cx, ringCy = footY - S.standH * 0.5;
+      const ringR = S.standH * 0.62;
+      const pulse = 0.75 + Math.sin(player.shieldPulse * 4) * 0.25;
+      ctx.strokeStyle = `rgba(0,240,255,${(0.55 * pulse).toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, S.limbWidth * 0.7);
+      ctx.shadowColor = 'rgba(0,240,255,0.8)';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  function drawDecoy() {
+    if (!GAME.decoy || GAME.state !== 'playing') return;
+    const d = GAME.decoy;
+    const footY = groundY;
+    const cx = d.x;
+
+    // fade in over the first 0.3s, fade out over the last 0.5s
+    const fadeIn = clamp((DECOY_DURATION - d.timer) / 0.3, 0, 1);
+    const fadeOut = clamp(d.timer / 0.5, 0, 1);
+    const fade = Math.min(fadeIn, fadeOut);
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    const GOLD = 'rgba(255,205,90,0.95)';
+    const kicking = d.kicking > 0;
+    const hipY = footY - (S.thighLen + S.shinLen);
+
+    // dancing legs (or a kick pose)
+    if (kicking) {
+      drawLimb(cx, hipY, -0.3, S.thighLen, -0.2, S.shinLen, GOLD, GOLD);
+      drawLimb(cx, hipY, 1.3, S.thighLen, -0.6, S.shinLen, GOLD, GOLD);
+    } else {
+      const dance = Math.sin(d.dancePhase);
+      drawLimb(cx, hipY, dance * 0.7, S.thighLen, Math.max(0, -dance) * 0.9, S.shinLen, GOLD, GOLD);
+      drawLimb(cx, hipY, -dance * 0.7, S.thighLen, Math.max(0, dance) * 0.9, S.shinLen, GOLD, GOLD);
+    }
+
+    // torso, swaying to the dance
+    const sway = kicking ? 0.15 : Math.sin(d.dancePhase * 0.5) * 0.25;
+    const neckX = cx + Math.sin(sway) * S.torsoLen;
+    const neckY = hipY - Math.cos(sway) * S.torsoLen;
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = S.limbWidth * 0.85;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = GOLD;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(cx, hipY);
+    ctx.lineTo(neckX, neckY);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // arms thrown up while dancing
+    const armWave = Math.sin(d.dancePhase * 1.4);
+    drawLimb(neckX, neckY + S.torsoLen * 0.1, -1.4 - armWave * 0.3, S.upperArmLen, -0.3, S.forearmLen, GOLD, GOLD);
+    drawLimb(neckX, neckY + S.torsoLen * 0.1, 1.4 + armWave * 0.3, S.upperArmLen, 0.3, S.forearmLen, GOLD, GOLD);
+
+    // head
+    const headX = neckX, headY = neckY - S.headR;
+    ctx.fillStyle = GOLD;
+    ctx.shadowColor = GOLD;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(headX, headY, S.headR * 0.85, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  function drawLaserFlash() {
+    if (GAME.laserFlash <= 0) return;
+    const duration = 0.4;
+    const t = clamp(GAME.laserFlash / duration, 0, 1);   // 1 -> 0 over the flash
+    const progress = 1 - t;                              // 0 -> 1, sweep position
+    const beamX = lerp(player.x, cssW, progress);
+    const alpha = Math.min(1, t * 2);                     // stays bright, fades at the very end
+    const beamWidth = 46 * scale;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const g = ctx.createLinearGradient(beamX - beamWidth, 0, beamX + beamWidth, 0);
+    g.addColorStop(0, 'rgba(255,225,120,0)');
+    g.addColorStop(0.5, 'rgba(255,242,200,0.95)');
+    g.addColorStop(1, 'rgba(255,225,120,0)');
+    ctx.fillStyle = g;
+    ctx.shadowColor = 'rgba(255,225,120,0.9)';
+    ctx.shadowBlur = 28;
+    ctx.fillRect(beamX - beamWidth, 0, beamWidth * 2, cssH);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  const gridScrollRef = { t: 0 };
+
+  /* =========================================================
+     6. ANIMATION LOOP
+     ========================================================= */
+  let lastTime = 0;
+
+  function loop(ts) {
+    const dt = clamp((ts - lastTime) / 1000, 0, 0.033);
+    lastTime = ts;
+
+    if (GAME.state === 'playing') updatePlaying(dt);
+    else updateMenu(dt);
+
+    render(dt);
+    updateMusic();
+    requestAnimationFrame(loop);
+  }
+
+  /* =========================================================
+     7. AUDIO
+     ========================================================= */
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function tone(freqStart, freqEnd, duration, type, gainPeak) {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    const now = audioCtx.currentTime;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, freqEnd), now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playJumpSound() { tone(320, 640, 0.14, 'triangle', 0.16); }
+  function playCollectSound() { tone(760, 1180, 0.16, 'sine', 0.14); }
+  function playShootSound() { tone(520, 180, 0.1, 'square', 0.1); }
+  function playShieldBreakSound() { tone(500, 120, 0.22, 'triangle', 0.16); }
+  function playLaserSound() { tone(220, 1400, 0.3, 'sawtooth', 0.16); }
+  function playKickSound() { tone(180, 90, 0.12, 'square', 0.14); }
+  function playCrashSound() {
+    if (!audioCtx) return;
+    tone(260, 60, 0.32, 'sawtooth', 0.18);
+    const bufferSize = audioCtx.sampleRate * 0.25;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.25);
+    noise.connect(gain).connect(audioCtx.destination);
+    noise.start();
+  }
+
+  function vibrate(pattern) {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  }
+
+  // --- background music (procedural synthwave loop) ---
+  const MUSIC_BPM = 100;
+  const MUSIC_CHORDS = [
+    [220.00, 261.63, 329.63],  // Am
+    [174.61, 220.00, 261.63],  // F
+    [130.81, 164.81, 196.00],  // C
+    [196.00, 246.94, 293.66]   // G
+  ];
+  const MUSIC_BASS = [110.00, 87.31, 65.41, 98.00];
+  const MUSIC_VOLUME = 0.32;
+
+  let musicOn = localStorage.getItem('gridrunner_music') !== '0';
+  let musicGain = null;
+  let musicNextBarTime = 0;
+  let musicBarCount = 0;
+  let hatNoiseBuffer = null;
+
+  function ensureMusicGain() {
+    if (!audioCtx) return null;
+    if (!musicGain) {
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = musicOn ? MUSIC_VOLUME : 0;
+      musicGain.connect(audioCtx.destination);
+    }
+    return musicGain;
+  }
+
+  function getHatNoiseBuffer() {
+    if (!hatNoiseBuffer) {
+      const seconds = 0.05;
+      hatNoiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * seconds, audioCtx.sampleRate);
+      const data = hatNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return hatNoiseBuffer;
+  }
+
+  function scheduleMusicBar(barStart, chord, bassFreq) {
+    const beat = 60 / MUSIC_BPM;
+    const barLen = beat * 4;
+
+    // pad chord
+    chord.forEach(f => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+      osc.type = 'sawtooth';
+      osc.frequency.value = f;
+      filter.type = 'lowpass';
+      filter.frequency.value = 1200;
+      gain.gain.setValueAtTime(0, barStart);
+      gain.gain.linearRampToValueAtTime(0.05, barStart + 0.4);
+      gain.gain.setValueAtTime(0.05, barStart + barLen - 0.4);
+      gain.gain.linearRampToValueAtTime(0, barStart + barLen);
+      osc.connect(filter).connect(gain).connect(musicGain);
+      osc.start(barStart);
+      osc.stop(barStart + barLen + 0.05);
+    });
+
+    // arpeggio
+    const pattern = [0, 1, 2, 1];
+    const step = beat / 2;
+    for (let i = 0; i < 8; i++) {
+      const f = chord[pattern[i % pattern.length]] * 2;
+      const st = barStart + i * step;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = f;
+      gain.gain.setValueAtTime(0.0001, st);
+      gain.gain.exponentialRampToValueAtTime(0.06, st + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, st + step * 0.9);
+      osc.connect(gain).connect(musicGain);
+      osc.start(st);
+      osc.stop(st + step);
+    }
+
+    // bass
+    const bosc = audioCtx.createOscillator();
+    const bgain = audioCtx.createGain();
+    bosc.type = 'triangle';
+    bosc.frequency.value = bassFreq;
+    bgain.gain.setValueAtTime(0.0001, barStart);
+    bgain.gain.exponentialRampToValueAtTime(0.22, barStart + 0.05);
+    bgain.gain.exponentialRampToValueAtTime(0.0001, barStart + barLen * 0.9);
+    bosc.connect(bgain).connect(musicGain);
+    bosc.start(barStart);
+    bosc.stop(barStart + barLen);
+
+    // simple kick + hat beat
+    for (let b = 0; b < 4; b++) {
+      const kt = barStart + b * beat;
+      const kosc = audioCtx.createOscillator();
+      const kgain = audioCtx.createGain();
+      kosc.type = 'sine';
+      kosc.frequency.setValueAtTime(140, kt);
+      kosc.frequency.exponentialRampToValueAtTime(45, kt + 0.12);
+      kgain.gain.setValueAtTime(0.5, kt);
+      kgain.gain.exponentialRampToValueAtTime(0.001, kt + 0.18);
+      kosc.connect(kgain).connect(musicGain);
+      kosc.start(kt);
+      kosc.stop(kt + 0.2);
+
+      const ht = kt + beat / 2;
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = getHatNoiseBuffer();
+      const hgain = audioCtx.createGain();
+      const hfilter = audioCtx.createBiquadFilter();
+      hfilter.type = 'highpass';
+      hfilter.frequency.value = 7000;
+      hgain.gain.setValueAtTime(0.12, ht);
+      hgain.gain.exponentialRampToValueAtTime(0.001, ht + 0.04);
+      noise.connect(hfilter).connect(hgain).connect(musicGain);
+      noise.start(ht);
+    }
+  }
+
+  // Called every frame regardless of game state, keeps ~2 bars scheduled
+  // ahead of playback so the loop never has a gap. Toggling music on/off
+  // just fades musicGain — scheduling keeps running so resuming is instant.
+  function updateMusic() {
+    if (!audioCtx) return;
+    ensureMusicGain();
+    const beat = 60 / MUSIC_BPM;
+    const barLen = beat * 4;
+    const lookahead = barLen * 2;
+
+    if (musicNextBarTime < audioCtx.currentTime) {
+      musicNextBarTime = audioCtx.currentTime + 0.1;
+    }
+    while (musicNextBarTime < audioCtx.currentTime + lookahead) {
+      const idx = musicBarCount % MUSIC_CHORDS.length;
+      scheduleMusicBar(musicNextBarTime, MUSIC_CHORDS[idx], MUSIC_BASS[idx]);
+      musicNextBarTime += barLen;
+      musicBarCount++;
+    }
+  }
+
+  function setMusicEnabled(on) {
+    musicOn = on;
+    ensureAudio();
+    ensureMusicGain();
+    if (musicGain && audioCtx) {
+      const now = audioCtx.currentTime;
+      musicGain.gain.cancelScheduledValues(now);
+      musicGain.gain.setTargetAtTime(on ? MUSIC_VOLUME : 0, now, 0.06);
+    }
+    localStorage.setItem('gridrunner_music', on ? '1' : '0');
+    updateMusicButtonUI();
+  }
+
+  /* =========================================================
+     8. EVENT LISTENERS & INITIALIZATION
+     ========================================================= */
+  const hud = document.getElementById('hud');
+  const startScreen = document.getElementById('start-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const controlsEl = document.getElementById('controls');
+  const scoreValueEl = document.getElementById('score-value');
+  const bestValueEl = document.getElementById('best-value');
+  const startBestEl = document.getElementById('start-best');
+  const overBestEl = document.getElementById('over-best');
+  const finalScoreEl = document.getElementById('final-score');
+  const newBestBadge = document.getElementById('new-best-badge');
+  const startBtn = document.getElementById('start-btn');
+  const restartBtn = document.getElementById('restart-btn');
+  const jumpBtn = document.getElementById('jump-btn');
+  const slideBtn = document.getElementById('slide-btn');
+  const homeBtn = document.getElementById('home-btn');
+  const overHomeBtn = document.getElementById('over-home-btn');
+  const powerupToastEl = document.getElementById('powerup-toast');
+  const musicBtn = document.getElementById('music-btn');
+
+  const MUSIC_ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a9 9 0 0 1 0 12"/></svg>';
+  const MUSIC_ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>';
+  function updateMusicButtonUI() {
+    musicBtn.innerHTML = musicOn ? MUSIC_ICON_ON : MUSIC_ICON_OFF;
+    musicBtn.classList.toggle('off', !musicOn);
+  }
+
+  let powerupToastTimeout = null;
+  const POWERUP_LABELS = {
+    shield: 'Shield Acquired',
+    decoy: 'Decoy Deployed',
+    laser: 'Laser Beam!'
+  };
+  function showPowerupNotification(kind) {
+    powerupToastEl.textContent = POWERUP_LABELS[kind] || kind;
+    powerupToastEl.className = 'powerup-toast ' + kind;
+    // restart the transition even if a toast is already showing
+    requestAnimationFrame(() => powerupToastEl.classList.add('show'));
+    if (powerupToastTimeout) clearTimeout(powerupToastTimeout);
+    powerupToastTimeout = setTimeout(() => {
+      powerupToastEl.classList.remove('show');
+    }, 1700);
+  }
+
+  function beginRun() {
+    ensureAudio();
+    resetGame();
+  }
+
+  startBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); beginRun(); });
+  restartBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); beginRun(); });
+  homeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); goHome(); });
+  overHomeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); goHome(); });
+  musicBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    setMusicEnabled(!musicOn);
+  });
+  updateMusicButtonUI();
+
+  jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio(); doJump(); });
+
+  slideBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio(); startCrouch(); });
+  slideBtn.addEventListener('pointerup', (e) => { e.preventDefault(); endCrouch(); });
+  slideBtn.addEventListener('pointerleave', () => endCrouch());
+  slideBtn.addEventListener('pointercancel', () => endCrouch());
+
+  // convenience: tap anywhere on the canvas to jump while playing
+  canvas.addEventListener('pointerdown', () => {
+    if (GAME.state === 'playing') doJump();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowUp', 'Space', 'KeyW'].includes(e.code)) {
+      e.preventDefault();
+      if (GAME.state === 'menu') beginRun();
+      else doJump();
+    } else if (['ArrowDown', 'KeyS'].includes(e.code)) {
+      e.preventDefault();
+      startCrouch();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (['ArrowDown', 'KeyS'].includes(e.code)) {
+      e.preventDefault();
+      endCrouch();
+    }
+  });
+
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+
+  startBestEl.textContent = pad5(GAME.highScore);
+  bestValueEl.textContent = pad5(GAME.highScore);
+
+  resize();
+  requestAnimationFrame((ts) => { lastTime = ts; requestAnimationFrame(loop); });
+})();
+</script>
+</body>
+</html>
